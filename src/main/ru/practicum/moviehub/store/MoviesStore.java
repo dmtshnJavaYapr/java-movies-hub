@@ -9,25 +9,30 @@ import java.util.Map;
 import java.util.Optional;
 
 public class MoviesStore {
+
     private final Map<Long, Movie> movies = new LinkedHashMap<>();
 
-    public synchronized void add(Movie movie) {
+    public void add(Movie movie) {
         movies.put(movie.getId(), movie);
     }
 
-    public synchronized List<Movie> findAll() {
+    public List<Movie> findAll() {
         return new ArrayList<>(movies.values());
     }
 
-    public synchronized Optional<Movie> findById(long id) {
-        return Optional.ofNullable(movies.get(id));
+    public Movie findById(long id) {
+        return movies.get(id);
     }
 
-    public synchronized Optional<Movie> remove(long id) {
+    public Optional<Movie> remove(long id) {
         return Optional.ofNullable(movies.remove(id));
     }
 
-    public synchronized void clear() {
+    public void clear() {
         movies.clear();
+    }
+
+    public Map<Long, Movie> getMovies() {
+        return movies;
     }
 }
