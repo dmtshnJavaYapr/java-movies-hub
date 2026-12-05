@@ -1,32 +1,53 @@
 package ru.practicum.moviehub.model;
 
-import java.time.Year;
-
 public class Movie {
-    private static int NEXT_ID = 1;
-    private static final int currentYear = Year.now().getValue() + 1;
+    /** ID to assign to the next movie. */
+    private static int nextId = 1;
 
-
+    /** Catalog identifier. */
     private final long id;
+    /** Movie title. */
     private final String title;
+    /** Release year. */
     private final int year;
 
-    public Movie(String title, int year) {
-        this.id = NEXT_ID;
-        this.title = title;
-        this.year = year;
+    /**
+     * Creates a movie with a newly assigned catalog ID.
+     *
+     * @param movieTitle movie title
+     * @param releaseYear release year
+     */
+    public Movie(final String movieTitle, final int releaseYear) {
+        id = nextId;
+        title = movieTitle;
+        year = releaseYear;
 
-        NEXT_ID++;
+        nextId++;
     }
 
+    /**
+     * Returns the catalog ID.
+     *
+     * @return the catalog ID
+     */
     public long getId() {
         return id;
     }
 
+    /**
+     * Returns the movie title.
+     *
+     * @return the movie title
+     */
     public String getTitle() {
         return title;
     }
 
+    /**
+     * Returns the release year.
+     *
+     * @return the release year
+     */
     public int getYear() {
         return year;
     }
