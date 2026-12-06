@@ -10,6 +10,7 @@ import ru.practicum.moviehub.store.MoviesStore;
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -33,6 +34,8 @@ public class MoviesApiTest {
     private static final String BASE = "http://localhost:";
     /** Maximum wait for an HTTP operation. */
     private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(2);
+
+    private static final String JSON_CONTENT_TYPE = "application/json; charset=UTF-8";
 
     /** Release year shared by movies expected to match the filter. */
     private static final int MATCHING_YEAR = 1987;
@@ -84,19 +87,11 @@ public class MoviesApiTest {
 
     @Test
     void getMoviesWhenEmptyReturnsEmptyArray() throws Exception {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies"))
-                .timeout(HTTP_TIMEOUT)
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .GET()
-                .build();
-
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = getMovies();
 
         assertEquals(HTTP_OK, response.statusCode(),
                 "GET /movies должен вернуть 200");
-        assertEquals("application/json; charset=UTF-8",
+        assertEquals(JSON_CONTENT_TYPE,
                 response.headers().firstValue("Content-Type").orElse(""),
                 "Content-Type должен содержать формат данных и кодировку");
         assertEquals("[]", response.body().trim(),
@@ -108,50 +103,22 @@ public class MoviesApiTest {
         Movie movie1 = new Movie("Бесславные ублюдки", MOVIE_BY_ID_YEAR);
         STORE.add(movie1);
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies/"
-                        + movie1.getId()))
-                .GET()
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .timeout(HTTP_TIMEOUT)
-                .build();
-
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = getMovieById(movie1.getId());
 
         assertEquals(HTTP_OK, response.statusCode());
-        assertEquals("application/json; charset=UTF-8",
+        assertEquals(JSON_CONTENT_TYPE,
                 response.headers().firstValue("Content-Type").orElse(""));
     }
 
     @Test
     void shouldBeGet404NotFoundForIntMaxId() throws Exception {
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies/"
-                        + Integer.MAX_VALUE))
-                .GET()
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .timeout(HTTP_TIMEOUT)
-                .build();
-
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = getMovieById(Integer.MAX_VALUE);
         assertEquals(HTTP_NOT_FOUND, response.statusCode());
     }
 
     @Test
     void shouldBeGet400BadRequestForTextId() throws Exception {
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies/" + "ID444"))
-                .GET()
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .timeout(HTTP_TIMEOUT)
-                .build();
-
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = getMovieById("ID444");
         assertEquals(HTTP_BAD_REQUEST, response.statusCode());
     }
 
@@ -160,32 +127,14 @@ public class MoviesApiTest {
         Movie movie = new Movie("Бесславные ублюдки", MOVIE_BY_ID_YEAR);
         STORE.add(movie);
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies/"
-                        + movie.getId()))
-                .DELETE()
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .timeout(HTTP_TIMEOUT)
-                .build();
-
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = deleteMovieById(movie.getId());
         assertEquals(HTTP_NO_CONTENT, response.statusCode());
         assertNull(STORE.findById(movie.getId()));
     }
 
     @Test
     void shouldBeDelete404NotFoundForIntegerMaxId() throws Exception {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies/"
-                        + Integer.MAX_VALUE))
-                .DELETE()
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .timeout(HTTP_TIMEOUT)
-                .build();
-
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = deleteMovieById(Integer.MAX_VALUE);
         assertEquals(HTTP_NOT_FOUND, response.statusCode());
         assertEquals("Фильм не найден",
                 JsonParser.parseString(response.body()).getAsJsonObject()
@@ -194,15 +143,7 @@ public class MoviesApiTest {
 
     @Test
     void shouldBeDelete400BadRequestForTextId() throws Exception {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies/" + "ID444"))
-                .DELETE()
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .timeout(HTTP_TIMEOUT)
-                .build();
-
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = deleteMovieById("ID444");
         assertEquals(HTTP_BAD_REQUEST, response.statusCode());
         assertEquals("Некорректный ID",
                 JsonParser.parseString(response.body()).getAsJsonObject()
@@ -213,56 +154,22 @@ public class MoviesApiTest {
     void shouldBeGetOneMovieAfterCorrectPostRequest() throws Exception {
         assertTrue(STORE.getMovies().isEmpty());
         Movie movie2 = new Movie("Цельномателлическая оболочка", MATCHING_YEAR);
-        Gson gson = new Gson();
-        String movie2Json = gson.toJson(movie2);
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies"))
-                .POST(HttpRequest.BodyPublishers.ofString(movie2Json))
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .timeout(HTTP_TIMEOUT)
-                .build();
-
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = postMovie(movie2, JSON_CONTENT_TYPE);
         assertEquals(HTTP_CREATED, response.statusCode());
         assertFalse(STORE.getMovies().isEmpty());
-
     }
 
     @Test
     void postMovieWithEmptyTitleReturns422() throws Exception {
         Movie movie3 = new Movie("", MATCHING_YEAR);
-        Gson gson = new Gson();
-        String movie3Json = gson.toJson(movie3);
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies"))
-                .POST(HttpRequest.BodyPublishers.ofString(movie3Json))
-                .header("Content-Type", "application/json")
-                .timeout(HTTP_TIMEOUT)
-                .build();
-
-        HttpResponse<Void> response = client.send(request,
-                HttpResponse.BodyHandlers.discarding());
+        HttpResponse<String> response = postMovie(movie3, "application/json");
         assertEquals(HTTP_UNPROCESSABLE_ENTITY, response.statusCode());
     }
 
     @Test
     void postMovieWithWrongContentTypeReturns415() throws Exception {
         Movie movie4 = new Movie("Уок Джик 7", WRONG_CONTENT_TYPE_MOVIE_YEAR);
-        Gson gson = new Gson();
-        String movie4Json = gson.toJson(movie4);
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies"))
-                .POST(HttpRequest.BodyPublishers.ofString(movie4Json))
-                .header("Content-Type", "text/plain")
-                .timeout(HTTP_TIMEOUT)
-                .build();
-
-        HttpResponse<Void> response = client.send(request,
-                HttpResponse.BodyHandlers.discarding());
+        HttpResponse<String> response = postMovie(movie4, "text/plain");
         assertEquals(HTTP_UNSUPPORTED_TYPE, response.statusCode());
     }
 
@@ -274,14 +181,7 @@ public class MoviesApiTest {
         STORE.add(new Movie("Другой фильм", OTHER_YEAR));
         STORE.add(second);
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies?year="
-                        + MATCHING_YEAR))
-                .timeout(HTTP_TIMEOUT)
-                .GET()
-                .build();
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = getMoviesByYear(MATCHING_YEAR);
 
         assertEquals(HTTP_OK, response.statusCode());
         var movies = JsonParser.parseString(response.body()).getAsJsonArray();
@@ -296,14 +196,7 @@ public class MoviesApiTest {
     void getMoviesByYearWithoutMatchesReturnsEmptyArray() throws Exception {
         STORE.add(new Movie("Фильм", OTHER_YEAR));
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies?year="
-                        + MATCHING_YEAR))
-                .timeout(HTTP_TIMEOUT)
-                .GET()
-                .build();
-        HttpResponse<String> response = client.send(request,
-                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = getMoviesByYear(MATCHING_YEAR);
 
         assertEquals(HTTP_OK, response.statusCode());
         assertEquals("[]", response.body());
@@ -311,14 +204,52 @@ public class MoviesApiTest {
 
     @Test
     void getMoviesByNonNumericYearReturns400() throws Exception {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE + server.getPort() + "/movies?year=abc"))
-                .timeout(HTTP_TIMEOUT)
-                .GET()
-                .build();
-        HttpResponse<Void> response = client.send(request,
-                HttpResponse.BodyHandlers.discarding());
+        HttpResponse<String> response = getMoviesByYear("abc");
 
         assertEquals(HTTP_BAD_REQUEST, response.statusCode());
+    }
+
+    private HttpResponse<String> getMovies() throws IOException, InterruptedException {
+        return send(request("/movies").header("Content-Type", JSON_CONTENT_TYPE).GET());
+    }
+
+    private HttpResponse<String> getMovieById(long id) throws IOException, InterruptedException {
+        return getMovieById(Long.toString(id));
+    }
+
+    private HttpResponse<String> getMovieById(String id) throws IOException, InterruptedException {
+        return send(request("/movies/" + id).header("Content-Type", JSON_CONTENT_TYPE).GET());
+    }
+
+    private HttpResponse<String> deleteMovieById(long id) throws IOException, InterruptedException {
+        return deleteMovieById(Long.toString(id));
+    }
+
+    private HttpResponse<String> deleteMovieById(String id) throws IOException, InterruptedException {
+        return send(request("/movies/" + id).header("Content-Type", JSON_CONTENT_TYPE).DELETE());
+    }
+
+    private HttpResponse<String> postMovie(Movie movie, String contentType)
+            throws IOException, InterruptedException {
+        return send(request("/movies")
+                .header("Content-Type", contentType)
+                .POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(movie))));
+    }
+
+    private HttpResponse<String> getMoviesByYear(int year) throws IOException, InterruptedException {
+        return getMoviesByYear(Integer.toString(year));
+    }
+
+    private HttpResponse<String> getMoviesByYear(String year) throws IOException, InterruptedException {
+        return send(request("/movies?year=" + year).GET());
+    }
+
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create(BASE + server.getPort() + path))
+                .timeout(HTTP_TIMEOUT);
+    }
+
+    private HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 }

@@ -25,6 +25,7 @@ import static java.net.HttpURLConnection.HTTP_OK;
 import static java.net.HttpURLConnection.HTTP_UNSUPPORTED_TYPE;
 
 public class MoviesHandler extends BaseHttpHandler {
+    private static final String YEAR_NAME = "year";
     /** Path segment count for a request targeting one movie. */
     private static final int MOVIE_PATH_LENGTH = 3;
 
@@ -101,7 +102,7 @@ public class MoviesHandler extends BaseHttpHandler {
             for (String parameter : query.split("&")) {
                 String[] pair = parameter.split("=", 2);
                 String key = URLDecoder.decode(pair[0], StandardCharsets.UTF_8);
-                if (!"year".equals(key)) {
+                if (!YEAR_NAME.equals(key)) {
                     continue;
                 }
 
